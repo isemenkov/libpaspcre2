@@ -93,6 +93,7 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="testhelpers.pas"/>
         <DCCReference Include="paspcre2testcase.pas">
             <Form>$R *.RES</Form>
         </DCCReference>

@@ -76,3 +76,12 @@ lib/
 
 # Application bundle for Mac OS
 *.app/
+
+#test and benchmark output
+/unit-tests/lib/
+/benchmarks/lib/
+/benchmarks/libpaspcre2_benchmark
+/examples/*/rawbindings
+/examples/*/logparser
+/examples/*/grep
+/examples/*/unicode

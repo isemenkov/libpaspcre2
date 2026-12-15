@@ -17,6 +17,7 @@ program libpaspcre2_testproject;
 uses
   DUnitTestRunner,
 
+  testhelpers in '../unit-tests/testhelpers.pas',
   paspcre2testcase in '../unit-tests/paspcre2testcase.pas';
 
 {$R *.RES}

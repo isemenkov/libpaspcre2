@@ -1,0 +1,107 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+env:
+  # The bindings follow the PCRE2 10.49 headers, distributions ship older
+  # releases without the newer functions.
+  PCRE2_VERSION: "10.49"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Free Pascal
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fpc
+
+      - name: Build and install PCRE2
+        run: |
+          git clone -q --depth 1 --branch "pcre2-$PCRE2_VERSION" \
+            https://github.com/PCRE2Project/pcre2.git "$RUNNER_TEMP/pcre2"
+          cmake -S "$RUNNER_TEMP/pcre2" -B "$RUNNER_TEMP/pcre2/build" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+            -DPCRE2_BUILD_PCRE2_16=ON -DPCRE2_BUILD_PCRE2_32=ON \
+            -DPCRE2_SUPPORT_JIT=ON -DPCRE2_BUILD_TESTS=OFF \
+            -DPCRE2_BUILD_PCRE2GREP=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --build "$RUNNER_TEMP/pcre2/build" -j"$(nproc)"
+          sudo cmake --install "$RUNNER_TEMP/pcre2/build"
+          sudo ldconfig
+
+      - name: Run unit tests
+        run: unit-tests/run-tests.sh
+        env:
+          LEAK_CHECK: 1
+          FPCFLAGS: -Fl/usr/local/lib
+
+      - name: Build examples
+        run: unit-tests/build-examples.sh
+        env:
+          FPCFLAGS: -Fl/usr/local/lib
+
+      - name: Run examples
+        run: |
+          unit-tests/lib/examples/RawBindings
+          unit-tests/lib/examples/LogParser
+          unit-tests/lib/examples/Unicode
+          unit-tests/lib/examples/Grep -o 'TRegex\d+' README.md
+
+      - name: Build and run benchmarks
+        run: benchmarks/run-benchmarks.sh
+        env:
+          FPCFLAGS: -Fl/usr/local/lib
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: |
+            unit-tests/lib/build.log
+            unit-tests/lib/run.log
+            unit-tests/lib/heap.log
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Free Pascal
+        shell: pwsh
+        run: |
+          choco install lazarus -y --no-progress
+          $fpc = Get-ChildItem C:\lazarus\fpc -Recurse -Filter fpc.exe |
+            Where-Object { $_.DirectoryName -like '*x86_64-win64' } |
+            Select-Object -First 1
+          $fpc.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      # pcre2-8.dll is not available on the runner, so only check that the
+      # bindings, wrapper, tests, examples and benchmarks compile on Windows.
+      - name: Build unit tests
+        run: |
+          mkdir -p unit-tests/lib
+          fpc -Mobjfpc -Sh -Fusource -Fupascalutils/source -Fiunit-tests \
+            -FUunit-tests/lib -FEunit-tests/lib \
+            unit-tests/libpaspcre2_testproject.lpr
+
+      - name: Build benchmarks
+        run: |
+          mkdir -p benchmarks/lib
+          fpc -O3 -Mobjfpc -Sh -Fusource -Fupascalutils/source \
+            -FUbenchmarks/lib -FEbenchmarks/lib \
+            benchmarks/libpaspcre2_benchmark.lpr
+
+      - name: Build examples
+        run: unit-tests/build-examples.sh

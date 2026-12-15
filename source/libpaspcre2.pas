@@ -33,38 +33,32 @@ unit libpaspcre2;
 
 interface
 
-uses
-  Classes, SysUtils;
-
 {$IFDEF FPC}
   {$PACKRECORDS C}
-{$ENDIF}
-
-{$IFDEF FPC}
-  {$IFDEF WINDOWS}
-    const PCRE2Lib_8  = 'pcre2-8.dll';
-    const PCRE2Lib_16 = 'pcre2-16.dll';
-    const PCRE2Lib_32 = 'pcre2-32.dll';
-  {$ENDIF}
-  {$IFDEF LINUX}
-    const PCRE2Lib_8  = 'libpcre2-8.so';
-    const PCRE2Lib_16 = 'libpcre2-16.so';
-    const PCRE2Lib_32 = 'libpcre2-32.so';
-  {$ENDIF}
 {$ELSE}
-  {$IFDEF MSWINDOWS OR defined(MSWINDOWS)}
-    const PCRE2Lib_8  = 'pcre2-8.dll';
-    const PCRE2Lib_16 = 'pcre2-16.dll';
-    const PCRE2Lib_32 = 'pcre2-32.dll';
-  {$ENDIF}
-  {$IFDEF LINUX}
-    const PCRE2Lib_8  = 'libpcre2-8.so';
-    const PCRE2Lib_16 = 'libpcre2-16.so';
-    const PCRE2Lib_32 = 'libpcre2-32.so';
-  {$ENDIF}
+type
+  SizeUInt = NativeUInt;
 {$ENDIF}
 
 const
+  {$IF defined(MSWINDOWS)}
+    PCRE2Lib_8  = 'pcre2-8.dll';
+    PCRE2Lib_16 = 'pcre2-16.dll';
+    PCRE2Lib_32 = 'pcre2-32.dll';
+  {$ELSEIF defined(DARWIN) or defined(MACOS)}
+    PCRE2Lib_8  = 'libpcre2-8.dylib';
+    PCRE2Lib_16 = 'libpcre2-16.dylib';
+    PCRE2Lib_32 = 'libpcre2-32.dylib';
+  {$ELSE}
+    PCRE2Lib_8  = 'libpcre2-8.so';
+    PCRE2Lib_16 = 'libpcre2-16.so';
+    PCRE2Lib_32 = 'libpcre2-32.so';
+  {$IFEND}
+
+  { The PCRE2 version these headers are translated from. }
+  PCRE2_MAJOR =                                                       10;
+  PCRE2_MINOR =                                                       49;
+
   { The following option bits can be passed to pcre2_compile(), pcre2_match(),
   or pcre2_dfa_match(). PCRE2_NO_UTF_CHECK affects only the function to which it
   is passed. Put these bits at the most significant end of the options word so
@@ -108,6 +102,7 @@ const
   PCRE2_EXTENDED_MORE =                                   { C       } $01000000;
   PCRE2_LITERAL =                                         { C       } $02000000;
   PCRE2_MATCH_INVALID_UTF =                               {   J M D } $04000000;
+  PCRE2_ALT_EXTENDED_CLASS =                              { C       } $08000000;
 
   { An additional compile options word is available in the compile context. }
   PCRE2_EXTRA_ALLOW_SURROGATE_ESCAPES =                               $00000001;
@@ -116,12 +111,24 @@ const
   PCRE2_EXTRA_MATCH_LINE =                                            $00000008;
   PCRE2_EXTRA_ESCAPED_CR_IS_LF =                                      $00000010;
   PCRE2_EXTRA_ALT_BSUX =                                              $00000020;
+  PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK =                                  $00000040;
+  PCRE2_EXTRA_CASELESS_RESTRICT =                                     $00000080;
+  PCRE2_EXTRA_ASCII_BSD =                                             $00000100;
+  PCRE2_EXTRA_ASCII_BSS =                                             $00000200;
+  PCRE2_EXTRA_ASCII_BSW =                                             $00000400;
+  PCRE2_EXTRA_ASCII_POSIX =                                           $00000800;
+  PCRE2_EXTRA_ASCII_DIGIT =                                           $00001000;
+  PCRE2_EXTRA_PYTHON_OCTAL =                                          $00002000;
+  PCRE2_EXTRA_NO_BS0 =                                                $00004000;
+  PCRE2_EXTRA_NEVER_CALLOUT =                                         $00008000;
+  PCRE2_EXTRA_TURKISH_CASING =                                        $00010000;
 
   { These are for pcre2_jit_compile(). }
   PCRE2_JIT_COMPLETE =                                                $00000001;
   PCRE2_JIT_PARTIAL_SOFT =                                            $00000002;
   PCRE2_JIT_PARTIAL_HARD =                                            $00000004;
   PCRE2_JIT_INVALID_UTF =                                             $00000100;
+  PCRE2_JIT_TEST_ALLOC =                                              $00000200;
 
   { These are for pcre2_match(), pcre2_dfa_match(), and pcre2_jit_match(). Note
     that PCRE2_ANCHORED and PCRE2_NO_UTF_CHECK can also be passed to these
@@ -145,6 +152,7 @@ const
   PCRE2_SUBSTITUTE_LITERAL =          { pcre2_substitute() only }     $00008000;
   PCRE2_SUBSTITUTE_MATCHED =          { pcre2_substitute() only }     $00010000;
   PCRE2_SUBSTITUTE_REPLACEMENT_ONLY = { pcre2_substitute() only }     $00020000;
+  PCRE2_DISABLE_RECURSELOOP_CHECK =                                   $00040000;
 
   { Options for pcre2_pattern_convert(). }
   PCRE2_CONVERT_UTF =                                                 $00000001;
@@ -267,7 +275,30 @@ const
   PCRE2_ERROR_ALPHA_ASSERTION_UNKNOWN =                               195;
   PCRE2_ERROR_SCRIPT_RUN_NOT_AVAILABLE =                              196;
   PCRE2_ERROR_TOO_MANY_CAPTURES =                                     197;
-  PCRE2_ERROR_CONDITION_ATOMIC_ASSERTION_EXPECTED =                   198;
+  PCRE2_ERROR_MISSING_OCTAL_DIGIT =                                   198;
+  PCRE2_ERROR_CONDITION_ATOMIC_ASSERTION_EXPECTED = { Obsolete }      198;
+  PCRE2_ERROR_BACKSLASH_K_IN_LOOKAROUND =                             199;
+  PCRE2_ERROR_MAX_VAR_LOOKBEHIND_EXCEEDED =                           200;
+  PCRE2_ERROR_PATTERN_COMPILED_SIZE_TOO_BIG =                         201;
+  PCRE2_ERROR_OVERSIZE_PYTHON_OCTAL =                                 202;
+  PCRE2_ERROR_CALLOUT_CALLER_DISABLED =                               203;
+  PCRE2_ERROR_EXTRA_CASING_REQUIRES_UNICODE =                         204;
+  PCRE2_ERROR_TURKISH_CASING_REQUIRES_UTF =                           205;
+  PCRE2_ERROR_EXTRA_CASING_INCOMPATIBLE =                             206;
+  PCRE2_ERROR_ECLASS_NEST_TOO_DEEP =                                  207;
+  PCRE2_ERROR_ECLASS_INVALID_OPERATOR =                               208;
+  PCRE2_ERROR_ECLASS_UNEXPECTED_OPERATOR =                            209;
+  PCRE2_ERROR_ECLASS_EXPECTED_OPERAND =                               210;
+  PCRE2_ERROR_ECLASS_MIXED_OPERATORS =                                211;
+  PCRE2_ERROR_ECLASS_HINT_SQUARE_BRACKET =                            212;
+  PCRE2_ERROR_PERL_ECLASS_UNEXPECTED_EXPR =                           213;
+  PCRE2_ERROR_PERL_ECLASS_EMPTY_EXPR =                                214;
+  PCRE2_ERROR_PERL_ECLASS_MISSING_CLOSE =                             215;
+  PCRE2_ERROR_PERL_ECLASS_UNEXPECTED_CHAR =                           216;
+  PCRE2_ERROR_EXPECTED_CAPTURE_GROUP =                                217;
+  PCRE2_ERROR_MISSING_OPENING_PARENTHESIS =                           218;
+  PCRE2_ERROR_MISSING_NUMBER_TERMINATOR =                             219;
+  PCRE2_ERROR_NULL_ERROROFFSET =                                      220;
 
   { "Expected" matching error codes: no match and partial match. }
   PCRE2_ERROR_NOMATCH =                                               -1;
@@ -348,6 +379,16 @@ const
   PCRE2_ERROR_CONVERT_SYNTAX =                                        -64;
   PCRE2_ERROR_INTERNAL_DUPMATCH =                                     -65;
   PCRE2_ERROR_DFA_UINVALID_UTF =                                      -66;
+  PCRE2_ERROR_INVALIDOFFSET =                                         -67;
+  PCRE2_ERROR_JIT_UNSUPPORTED =                                       -68;
+  PCRE2_ERROR_REPLACECASE =                                           -69;
+  PCRE2_ERROR_TOOLARGEREPLACE =                                       -70;
+  PCRE2_ERROR_DIFFSUBSPATTERN =                                       -71;
+  PCRE2_ERROR_DIFFSUBSSUBJECT =                                       -72;
+  PCRE2_ERROR_DIFFSUBSOFFSET =                                        -73;
+  PCRE2_ERROR_DIFFSUBSOPTIONS =                                       -74;
+  PCRE2_ERROR_BAD_BACKSLASH_K =                                       -75;
+  PCRE2_ERROR_PARTIALSUBS =                                           -76;
 
   { Request types for pcre2_pattern_info() }
   PCRE2_INFO_ALLOPTIONS =                                             0;
@@ -397,10 +438,28 @@ const
   PCRE2_CONFIG_NEVER_BACKSLASH_C =                                    13;
   PCRE2_CONFIG_COMPILED_WIDTHS =                                      14;
   PCRE2_CONFIG_TABLES_LENGTH =                                        15;
+  PCRE2_CONFIG_EFFECTIVE_LINKSIZE =                                   16;
 
-  PCRE2_SIZE_MAX = High(Int64);
-  PCRE2_ZERO_TERMINATED = High(Int64);
-  PCRE2_UNSET = High(Int64);
+  { Optimization directives for pcre2_set_optimize(). For binary compatibility,
+    only add to this list; do not renumber. }
+  PCRE2_OPTIMIZATION_NONE =                                           0;
+  PCRE2_OPTIMIZATION_FULL =                                           1;
+
+  PCRE2_AUTO_POSSESS =                                                64;
+  PCRE2_AUTO_POSSESS_OFF =                                            65;
+  PCRE2_DOTSTAR_ANCHOR =                                              66;
+  PCRE2_DOTSTAR_ANCHOR_OFF =                                          67;
+  PCRE2_START_OPTIMIZE =                                              68;
+  PCRE2_START_OPTIMIZE_OFF =                                          69;
+
+  { Types used in pcre2_set_substitute_case_callout().}
+  PCRE2_SUBSTITUTE_CASE_LOWER =                                       1;
+  PCRE2_SUBSTITUTE_CASE_UPPER =                                       2;
+  PCRE2_SUBSTITUTE_CASE_TITLE_FIRST =                                 3;
+
+  PCRE2_SIZE_MAX = High(SizeUInt);
+  PCRE2_ZERO_TERMINATED = High(SizeUInt);
+  PCRE2_UNSET = High(SizeUInt);
 
   { Flags for the callout_flags field. These are cleared after a callout. }
   PCRE2_CALLOUT_STARTMATCH = { Set for each bumpalong }               $00000001;
@@ -440,17 +499,17 @@ type
     in the offset vector (ovector). }
   PPPCRE2_SIZE = ^PPCRE2_SIZE;
   PPCRE2_SIZE = ^PCRE2_SIZE;
-  PCRE2_SIZE = Cardinal;
+  PCRE2_SIZE = SizeUInt;
 
   { Generic types for opaque structures and JIT callback functions. }
   ppcre2_real_general_context_8 = ^pcre2_real_general_context_8;
-  pcre2_real_general_context_8 = type Pointer;
+  pcre2_real_general_context_8 = record end;
 
   ppcre2_real_general_context_16 = ^pcre2_real_general_context_16;
-  pcre2_real_general_context_16 = type Pointer;
+  pcre2_real_general_context_16 = record end;
 
   ppcre2_real_general_context_32 = ^pcre2_real_general_context_32;
-  pcre2_real_general_context_32 = type Pointer;
+  pcre2_real_general_context_32 = record end;
 
   ppcre2_general_context_8 = ^pcre2_general_context_8;
   pcre2_general_context_8 = pcre2_real_general_context_8;
@@ -462,13 +521,13 @@ type
   pcre2_general_context_32 = pcre2_real_general_context_32;
 
   ppcre2_real_compile_context_8 = ^pcre2_real_compile_context_8;
-  pcre2_real_compile_context_8 = type Pointer;
+  pcre2_real_compile_context_8 = record end;
 
   ppcre2_real_compile_context_16 = ^pcre2_real_compile_context_16;
-  pcre2_real_compile_context_16 = type Pointer;
+  pcre2_real_compile_context_16 = record end;
 
   ppcre2_real_compile_context_32 = ^pcre2_real_compile_context_32;
-  pcre2_real_compile_context_32 = type Pointer;
+  pcre2_real_compile_context_32 = record end;
 
   ppcre2_compile_context_8 = ^pcre2_compile_context_8;
   pcre2_compile_context_8 = pcre2_real_compile_context_8;
@@ -480,13 +539,13 @@ type
   pcre2_compile_context_32 = pcre2_real_compile_context_32;
 
   ppcre2_real_match_context_8 = ^pcre2_real_match_context_8;
-  pcre2_real_match_context_8 = type Pointer;
+  pcre2_real_match_context_8 = record end;
 
   ppcre2_real_match_context_16 = ^pcre2_real_match_context_16;
-  pcre2_real_match_context_16 = type Pointer;
+  pcre2_real_match_context_16 = record end;
 
   ppcre2_real_match_context_32 = ^pcre2_real_match_context_32;
-  pcre2_real_match_context_32 = type Pointer;
+  pcre2_real_match_context_32 = record end;
 
   ppcre2_match_context_8 = ^pcre2_match_context_8;
   pcre2_match_context_8 = pcre2_real_match_context_8;
@@ -498,13 +557,13 @@ type
   pcre2_match_context_32 = pcre2_real_match_context_32;
 
   ppcre2_real_convert_context_8 = ^pcre2_real_convert_context_8;
-  pcre2_real_convert_context_8 = type Pointer;
+  pcre2_real_convert_context_8 = record end;
 
   ppcre2_real_convert_context_16 = ^pcre2_real_convert_context_16;
-  pcre2_real_convert_context_16 = type Pointer;
+  pcre2_real_convert_context_16 = record end;
 
   ppcre2_real_convert_context_32 = ^pcre2_real_convert_context_32;
-  pcre2_real_convert_context_32 = type Pointer;
+  pcre2_real_convert_context_32 = record end;
 
   ppcre2_convert_context_8 = ^pcre2_convert_context_8;
   pcre2_convert_context_8 = pcre2_real_convert_context_8;
@@ -516,13 +575,13 @@ type
   pcre2_convert_context_32 = pcre2_real_convert_context_32;
 
   ppcre2_real_code_8 = ^pcre2_real_code_8;
-  pcre2_real_code_8 = type Pointer;
+  pcre2_real_code_8 = record end;
 
   ppcre2_real_code_16 = ^pcre2_real_code_16;
-  pcre2_real_code_16 = type Pointer;
+  pcre2_real_code_16 = record end;
 
   ppcre2_real_code_32 = ^pcre2_real_code_32;
-  pcre2_real_code_32 = type Pointer;
+  pcre2_real_code_32 = record end;
 
   pppcre2_code_8 = ^ppcre2_code_8;
   ppcre2_code_8 = ^pcre2_code_8;
@@ -537,13 +596,13 @@ type
   pcre2_code_32 = pcre2_real_code_32;
 
   ppcre2_real_match_data_8 = ^pcre2_real_match_data_8;
-  pcre2_real_match_data_8 = type Pointer;
+  pcre2_real_match_data_8 = record end;
 
   ppcre2_real_match_data_16 = ^pcre2_real_match_data_16;
-  pcre2_real_match_data_16 = type Pointer;
+  pcre2_real_match_data_16 = record end;
 
   ppcre2_real_match_data_32 = ^pcre2_real_match_data_32;
-  pcre2_real_match_data_32 = type Pointer;
+  pcre2_real_match_data_32 = record end;
 
   ppcre2_match_data_8 = ^pcre2_match_data_8;
   pcre2_match_data_8 = pcre2_real_match_data_8;
@@ -555,13 +614,13 @@ type
   pcre2_match_data_32 = pcre2_real_match_data_32;
 
   ppcre2_real_jit_stack_8 = ^pcre2_real_jit_stack_8;
-  pcre2_real_jit_stack_8 = type Pointer;
+  pcre2_real_jit_stack_8 = record end;
 
   ppcre2_real_jit_stack_16 = ^pcre2_real_jit_stack_16;
-  pcre2_real_jit_stack_16 = type Pointer;
+  pcre2_real_jit_stack_16 = record end;
 
   ppcre2_real_jit_stack_32 = ^pcre2_real_jit_stack_32;
-  pcre2_real_jit_stack_32 = type Pointer;
+  pcre2_real_jit_stack_32 = record end;
 
   ppcre2_jit_stack_8 = ^pcre2_jit_stack_8;
   pcre2_jit_stack_8 = pcre2_real_jit_stack_8;
@@ -572,18 +631,10 @@ type
   ppcre2_jit_stack_32 = ^pcre2_jit_stack_32;
   pcre2_jit_stack_32 = pcre2_real_jit_stack_32;
 
-  pcre2_jit_callback_8 = function (ptr : Pointer) : ppcre2_jit_stack_8
-    of object;
-  pcre2_jit_callback_16 = function (ptr : Pointer) : ppcre2_jit_stack_16
-    of object;
-  pcre2_jit_callback_32 = function (ptr : Pointer) : ppcre2_jit_stack_32
-    of object;
-
   { The structure for passing out data via the pcre_callout_function. We use a
     structure so that new fields can be added on the end in future versions,
     without changing the API of the function, thereby allowing old clients to
-    work without modification. Define the generic version in a macro; the
-    width-specific versions are generated from this macro below. }
+    work without modification. }
   ppcre2_callout_block_8 = ^pcre2_callout_block_8;
   pcre2_callout_block_8 = record
     version : Cardinal;                 { Identifies version of block }
@@ -608,6 +659,7 @@ type
     callout_flags : Cardinal;           { See above for list }
     { ------------------------------------------------------------------ }
   end;
+
 
   ppcre2_callout_block_16 = ^pcre2_callout_block_16;
   pcre2_callout_block_16 = record
@@ -634,6 +686,7 @@ type
     { ------------------------------------------------------------------ }
   end;
 
+
   ppcre2_callout_block_32 = ^pcre2_callout_block_32;
   pcre2_callout_block_32 = record
     version : Cardinal;                 { Identifies version of block }
@@ -659,6 +712,7 @@ type
     { ------------------------------------------------------------------ }
   end;
 
+
   ppcre2_callout_enumerate_block_8 = ^pcre2_callout_enumerate_block_8;
   pcre2_callout_enumerate_block_8 = record
     version : Cardinal;                 { Identifies version of block }
@@ -672,6 +726,7 @@ type
     callout_string : PCRE2_SPTR8;       { String compiled into pattern }
     { ------------------------------------------------------------------ }
   end;
+
 
   ppcre2_callout_enumerate_block_16 = ^pcre2_callout_enumerate_block_16;
   pcre2_callout_enumerate_block_16 = record
@@ -687,6 +742,7 @@ type
     { ------------------------------------------------------------------ }
   end;
 
+
   ppcre2_callout_enumerate_block_32 = ^pcre2_callout_enumerate_block_32;
   pcre2_callout_enumerate_block_32 = record
     version : Cardinal;                 { Identifies version of block }
@@ -701,34 +757,115 @@ type
     { ------------------------------------------------------------------ }
   end;
 
-  private_malloc_callback = function (size : PCRE2_SIZE; ptr : Pointer) :
-    Pointer of object;
-  private_free_callback = procedure (ptr1 : Pointer; ptr2 : Pointer) of object;
-  guard_function_callback = function (value : Cardinal; ptr : Pointer) : Integer
-    of object;
 
-  callout_function_callback_8 = function (block : ppcre2_callout_block_8) :
-    Integer of object;
-  pcre2_callout_enumerate_callback_8 = function (block :
-    ppcre2_callout_enumerate_block_8; data : Pointer) : Integer of object;
+  ppcre2_substitute_callout_block_8 = ^pcre2_substitute_callout_block_8;
+  pcre2_substitute_callout_block_8 = record
+    version : Cardinal;                 { Identifies version of block }
+    { ------------------------ Version 0 ------------------------------- }
+    input : PCRE2_SPTR8;                { Pointer to input subject string }
+    output : PCRE2_SPTR8;               { Pointer to output buffer }
+    output_offsets : array [0 .. 1] of PCRE2_SIZE; { Changed portion of the
+                                                     output }
+    ovector : PPCRE2_SIZE;              { Pointer to current ovector }
+    oveccount : Cardinal;               { Count of pairs set in ovector }
+    subscount : Cardinal;               { Substitution number }
+    { ------------------------------------------------------------------ }
+  end;
 
-  callout_function_callback_16 = function (block : ppcre2_callout_block_16) :
-    Integer of object;
-  pcre2_callout_enumerate_callback_16 = function (block :
-    ppcre2_callout_enumerate_block_16; data : Pointer) : Integer of object;
 
-  callout_function_callback_32 = function (block : ppcre2_callout_block_32) :
-    Integer of object;
-  pcre2_callout_enumerate_callback_32 = function (block :
-    ppcre2_callout_enumerate_block_32; data : Pointer) : Integer of object;
+  ppcre2_substitute_callout_block_16 = ^pcre2_substitute_callout_block_16;
+  pcre2_substitute_callout_block_16 = record
+    version : Cardinal;                 { Identifies version of block }
+    { ------------------------ Version 0 ------------------------------- }
+    input : PCRE2_SPTR16;               { Pointer to input subject string }
+    output : PCRE2_SPTR16;              { Pointer to output buffer }
+    output_offsets : array [0 .. 1] of PCRE2_SIZE; { Changed portion of the
+                                                     output }
+    ovector : PPCRE2_SIZE;              { Pointer to current ovector }
+    oveccount : Cardinal;               { Count of pairs set in ovector }
+    subscount : Cardinal;               { Substitution number }
+    { ------------------------------------------------------------------ }
+  end;
 
-{ List the generic forms of all other functions in macros, which will be
-  expanded for each width below. Start with functions that give general
-  information. }
+
+  ppcre2_substitute_callout_block_32 = ^pcre2_substitute_callout_block_32;
+  pcre2_substitute_callout_block_32 = record
+    version : Cardinal;                 { Identifies version of block }
+    { ------------------------ Version 0 ------------------------------- }
+    input : PCRE2_SPTR32;               { Pointer to input subject string }
+    output : PCRE2_SPTR32;              { Pointer to output buffer }
+    output_offsets : array [0 .. 1] of PCRE2_SIZE; { Changed portion of the
+                                                     output }
+    ovector : PPCRE2_SIZE;              { Pointer to current ovector }
+    oveccount : Cardinal;               { Count of pairs set in ovector }
+    subscount : Cardinal;               { Substitution number }
+    { ------------------------------------------------------------------ }
+  end;
+
+pcre2_private_malloc_callback = function (size : PCRE2_SIZE; memory_data :
+    Pointer) : Pointer; cdecl;
+pcre2_private_free_callback = procedure (ptr : Pointer; memory_data : Pointer);
+    cdecl;
+pcre2_guard_function_callback = function (depth : Cardinal; user_data : Pointer)
+    : Integer; cdecl;
+
+pcre2_callout_function_callback_8 = function (block : ppcre2_callout_block_8;
+    callout_data : Pointer) : Integer; cdecl;
+pcre2_callout_enumerate_callback_8 = function (block :
+    ppcre2_callout_enumerate_block_8; callout_data : Pointer) : Integer; cdecl;
+pcre2_substitute_callout_function_callback_8 = function (block :
+    ppcre2_substitute_callout_block_8; callout_data : Pointer) : Integer; cdecl;
+pcre2_substitute_case_callout_function_callback_8 = function (input :
+    PCRE2_SPTR8; input_length : PCRE2_SIZE; output : PPCRE2_UCHAR8;
+    output_capacity : PCRE2_SIZE; to_case : Integer; callout_data : Pointer) :
+    PCRE2_SIZE; cdecl;
+pcre2_jit_callback_8 = function (callback_data : Pointer) : ppcre2_jit_stack_8;
+    cdecl;
+
+pcre2_callout_function_callback_16 = function (block : ppcre2_callout_block_16;
+    callout_data : Pointer) : Integer; cdecl;
+pcre2_callout_enumerate_callback_16 = function (block :
+    ppcre2_callout_enumerate_block_16; callout_data : Pointer) : Integer; cdecl;
+pcre2_substitute_callout_function_callback_16 = function (block :
+    ppcre2_substitute_callout_block_16; callout_data : Pointer) : Integer;
+    cdecl;
+pcre2_substitute_case_callout_function_callback_16 = function (input :
+    PCRE2_SPTR16; input_length : PCRE2_SIZE; output : PPCRE2_UCHAR16;
+    output_capacity : PCRE2_SIZE; to_case : Integer; callout_data : Pointer) :
+    PCRE2_SIZE; cdecl;
+pcre2_jit_callback_16 = function (callback_data : Pointer) :
+    ppcre2_jit_stack_16; cdecl;
+
+pcre2_callout_function_callback_32 = function (block : ppcre2_callout_block_32;
+    callout_data : Pointer) : Integer; cdecl;
+pcre2_callout_enumerate_callback_32 = function (block :
+    ppcre2_callout_enumerate_block_32; callout_data : Pointer) : Integer; cdecl;
+pcre2_substitute_callout_function_callback_32 = function (block :
+    ppcre2_substitute_callout_block_32; callout_data : Pointer) : Integer;
+    cdecl;
+pcre2_substitute_case_callout_function_callback_32 = function (input :
+    PCRE2_SPTR32; input_length : PCRE2_SIZE; output : PPCRE2_UCHAR32;
+    output_capacity : PCRE2_SIZE; to_case : Integer; callout_data : Pointer) :
+    PCRE2_SIZE; cdecl;
+pcre2_jit_callback_32 = function (callback_data : Pointer) :
+    ppcre2_jit_stack_32; cdecl;
+
+  { Obsolete names of the callback types. }
+  private_malloc_callback = pcre2_private_malloc_callback;
+  private_free_callback = pcre2_private_free_callback;
+  guard_function_callback = pcre2_guard_function_callback;
+  callout_function_callback_8 = pcre2_callout_function_callback_8;
+  callout_function_callback_16 = pcre2_callout_function_callback_16;
+  callout_function_callback_32 = pcre2_callout_function_callback_32;
+
+{ List the generic forms of all other functions. Start with functions that give
+  general information. }
 function pcre2_config_8 (what : Cardinal; where : Pointer) : Integer; cdecl;
   external PCRE2Lib_8;
+
 function pcre2_config_16 (what : Cardinal; where : Pointer) : Integer; cdecl;
   external PCRE2Lib_16;
+
 function pcre2_config_32 (what : Cardinal; where : Pointer) : Integer; cdecl;
   external PCRE2Lib_32;
 
@@ -736,10 +873,29 @@ function pcre2_config_32 (what : Cardinal; where : Pointer) : Integer; cdecl;
 function pcre2_general_context_copy_8 (gcontext : ppcre2_general_context_8) :
   ppcre2_general_context_8; cdecl; external PCRE2Lib_8;
 function pcre2_general_context_create_8 (private_malloc :
-  private_malloc_callback; private_free : private_free_callback; memory_data :
-  Pointer) : ppcre2_general_context_8; cdecl; external PCRE2Lib_8;
+  pcre2_private_malloc_callback; private_free : pcre2_private_free_callback;
+  memory_data : Pointer) : ppcre2_general_context_8; cdecl; external PCRE2Lib_8;
 procedure pcre2_general_context_free_8 (gcontext : ppcre2_general_context_8);
   cdecl; external PCRE2Lib_8;
+
+function pcre2_general_context_copy_16 (gcontext : ppcre2_general_context_16) :
+  ppcre2_general_context_16; cdecl; external PCRE2Lib_16;
+function pcre2_general_context_create_16 (private_malloc :
+  pcre2_private_malloc_callback; private_free : pcre2_private_free_callback;
+  memory_data : Pointer) : ppcre2_general_context_16; cdecl; external
+  PCRE2Lib_16;
+procedure pcre2_general_context_free_16 (gcontext : ppcre2_general_context_16);
+  cdecl; external PCRE2Lib_16;
+
+function pcre2_general_context_copy_32 (gcontext : ppcre2_general_context_32) :
+  ppcre2_general_context_32; cdecl; external PCRE2Lib_32;
+function pcre2_general_context_create_32 (private_malloc :
+  pcre2_private_malloc_callback; private_free : pcre2_private_free_callback;
+  memory_data : Pointer) : ppcre2_general_context_32; cdecl; external
+  PCRE2Lib_32;
+procedure pcre2_general_context_free_32 (gcontext : ppcre2_general_context_32);
+  cdecl; external PCRE2Lib_32;
+
 function pcre2_compile_context_copy_8 (ccontext : ppcre2_compile_context_8) :
   ppcre2_compile_context_8; cdecl; external PCRE2Lib_8;
 function pcre2_compile_context_create_8 (gcontext : ppcre2_general_context_8) :
@@ -754,21 +910,21 @@ function pcre2_set_compile_extra_options_8 (ccontext : ppcre2_compile_context_8;
   extra_options : Cardinal) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_set_max_pattern_length_8 (ccontext : ppcre2_compile_context_8;
   value : PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_8;
+function pcre2_set_max_pattern_compiled_length_8 (ccontext :
+  ppcre2_compile_context_8; value : PCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_8;
+function pcre2_set_max_varlookbehind_8 (ccontext : ppcre2_compile_context_8;
+  value : Cardinal) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_set_newline_8 (ccontext : ppcre2_compile_context_8; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_set_parens_nest_limit_8 (ccontext : ppcre2_compile_context_8;
   value : Cardinal) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_set_compile_recursion_guard_8 (ccontext :
-  ppcre2_compile_context_8; guard_function : guard_function_callback;
+  ppcre2_compile_context_8; guard_function : pcre2_guard_function_callback;
   user_data : Pointer) : Integer; cdecl; external PCRE2Lib_8;
+function pcre2_set_optimize_8 (ccontext : ppcre2_compile_context_8; directive :
+  Cardinal) : Integer; cdecl; external PCRE2Lib_8;
 
-function pcre2_general_context_copy_16 (gcontext : ppcre2_general_context_16) :
-  ppcre2_general_context_16; cdecl; external PCRE2Lib_16;
-function pcre2_general_context_create_16 (private_malloc :
-  private_malloc_callback; private_free : private_free_callback; memory_data :
-  Pointer) : ppcre2_general_context_16; cdecl; external PCRE2Lib_16;
-procedure pcre2_general_context_free_16 (gcontext : ppcre2_general_context_16);
-  cdecl; external PCRE2Lib_16;
 function pcre2_compile_context_copy_16 (ccontext : ppcre2_compile_context_16) :
   ppcre2_compile_context_16; cdecl; external PCRE2Lib_16;
 function pcre2_compile_context_create_16 (gcontext : ppcre2_general_context_16)
@@ -784,21 +940,21 @@ function pcre2_set_compile_extra_options_16 (ccontext :
   external PCRE2Lib_16;
 function pcre2_set_max_pattern_length_16 (ccontext : ppcre2_compile_context_16;
   value : PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_16;
+function pcre2_set_max_pattern_compiled_length_16 (ccontext :
+  ppcre2_compile_context_16; value : PCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_16;
+function pcre2_set_max_varlookbehind_16 (ccontext : ppcre2_compile_context_16;
+  value : Cardinal) : Integer; cdecl; external PCRE2Lib_16;
 function pcre2_set_newline_16 (ccontext : ppcre2_compile_context_16; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_16;
 function pcre2_set_parens_nest_limit_16 (ccontext : ppcre2_compile_context_16;
   value : Cardinal) : Integer; cdecl; external PCRE2Lib_16;
 function pcre2_set_compile_recursion_guard_16 (ccontext :
-  ppcre2_compile_context_16; guard_function : guard_function_callback;
+  ppcre2_compile_context_16; guard_function : pcre2_guard_function_callback;
   user_data : Pointer) : Integer; cdecl; external PCRE2Lib_16;
+function pcre2_set_optimize_16 (ccontext : ppcre2_compile_context_16; directive
+  : Cardinal) : Integer; cdecl; external PCRE2Lib_16;
 
-function pcre2_general_context_copy_32 (gcontext : ppcre2_general_context_32) :
-  ppcre2_general_context_32; cdecl; external PCRE2Lib_32;
-function pcre2_general_context_create_32 (private_malloc :
-  private_malloc_callback; private_free : private_free_callback; memory_data :
-  Pointer) : ppcre2_general_context_32; cdecl; external PCRE2Lib_32;
-procedure pcre2_general_context_free_32 (gcontext : ppcre2_general_context_32);
-  cdecl; external PCRE2Lib_32;
 function pcre2_compile_context_copy_32 (ccontext : ppcre2_compile_context_32) :
   ppcre2_compile_context_32; cdecl; external PCRE2Lib_32;
 function pcre2_compile_context_create_32 (gcontext : ppcre2_general_context_32)
@@ -814,13 +970,20 @@ function pcre2_set_compile_extra_options_32 (ccontext :
   external PCRE2Lib_32;
 function pcre2_set_max_pattern_length_32 (ccontext : ppcre2_compile_context_32;
   value : PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_32;
+function pcre2_set_max_pattern_compiled_length_32 (ccontext :
+  ppcre2_compile_context_32; value : PCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_32;
+function pcre2_set_max_varlookbehind_32 (ccontext : ppcre2_compile_context_32;
+  value : Cardinal) : Integer; cdecl; external PCRE2Lib_32;
 function pcre2_set_newline_32 (ccontext : ppcre2_compile_context_32; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_32;
 function pcre2_set_parens_nest_limit_32 (ccontext : ppcre2_compile_context_32;
   value : Cardinal) : Integer; cdecl; external PCRE2Lib_32;
 function pcre2_set_compile_recursion_guard_32 (ccontext :
-  ppcre2_compile_context_32; guard_function : guard_function_callback;
+  ppcre2_compile_context_32; guard_function : pcre2_guard_function_callback;
   user_data : Pointer) : Integer; cdecl; external PCRE2Lib_32;
+function pcre2_set_optimize_32 (ccontext : ppcre2_compile_context_32; directive
+  : Cardinal) : Integer; cdecl; external PCRE2Lib_32;
 
 function pcre2_match_context_copy_8 (mcontext : ppcre2_match_context_8) :
   ppcre2_match_context_8; cdecl; external PCRE2Lib_8;
@@ -829,7 +992,14 @@ function pcre2_match_context_create_8 (gcontext : ppcre2_general_context_8) :
 procedure pcre2_match_context_free_8 (mcontext : ppcre2_match_context_8); cdecl;
   external PCRE2Lib_8;
 function pcre2_set_callout_8 (mcontext : ppcre2_match_context_8;
-  callout_function : callout_function_callback_8; callout_data : Pointer) :
+  callout_function : pcre2_callout_function_callback_8; callout_data : Pointer)
+  : Integer; cdecl; external PCRE2Lib_8;
+function pcre2_set_substitute_callout_8 (mcontext : ppcre2_match_context_8;
+  substitute_callout_function : pcre2_substitute_callout_function_callback_8;
+  callout_data : Pointer) : Integer; cdecl; external PCRE2Lib_8;
+function pcre2_set_substitute_case_callout_8 (mcontext : ppcre2_match_context_8;
+  substitute_case_callout_function :
+  pcre2_substitute_case_callout_function_callback_8; callout_data : Pointer) :
   Integer; cdecl; external PCRE2Lib_8;
 function pcre2_set_depth_limit_8 (mcontext : ppcre2_match_context_8; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_8;
@@ -842,9 +1012,9 @@ function pcre2_set_offset_limit_8 (mcontext : ppcre2_match_context_8; value :
 function pcre2_set_recursion_limit_8 (mcontext : ppcre2_match_context_8; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_set_recursion_memory_management_8 (mcontext :
-  ppcre2_match_context_8; private_malloc : private_malloc_callback;
-  private_free : private_free_callback; memory_data : Pointer) : Integer; cdecl;
-  external PCRE2Lib_8;
+  ppcre2_match_context_8; private_malloc : pcre2_private_malloc_callback;
+  private_free : pcre2_private_free_callback; memory_data : Pointer) : Integer;
+  cdecl; external PCRE2Lib_8;
 
 function pcre2_match_context_copy_16 (mcontext : ppcre2_match_context_16) :
   ppcre2_match_context_16; cdecl; external PCRE2Lib_16;
@@ -853,7 +1023,14 @@ function pcre2_match_context_create_16 (gcontext : ppcre2_general_context_16) :
 procedure pcre2_match_context_free_16 (mcontext : ppcre2_match_context_16);
   cdecl; external PCRE2Lib_16;
 function pcre2_set_callout_16 (mcontext : ppcre2_match_context_16;
-  callout_function : callout_function_callback_16; callout_data : Pointer) :
+  callout_function : pcre2_callout_function_callback_16; callout_data : Pointer)
+  : Integer; cdecl; external PCRE2Lib_16;
+function pcre2_set_substitute_callout_16 (mcontext : ppcre2_match_context_16;
+  substitute_callout_function : pcre2_substitute_callout_function_callback_16;
+  callout_data : Pointer) : Integer; cdecl; external PCRE2Lib_16;
+function pcre2_set_substitute_case_callout_16 (mcontext :
+  ppcre2_match_context_16; substitute_case_callout_function :
+  pcre2_substitute_case_callout_function_callback_16; callout_data : Pointer) :
   Integer; cdecl; external PCRE2Lib_16;
 function pcre2_set_depth_limit_16 (mcontext : ppcre2_match_context_16; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_16;
@@ -863,12 +1040,12 @@ function pcre2_set_match_limit_16 (mcontext : ppcre2_match_context_16; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_16;
 function pcre2_set_offset_limit_16 (mcontext : ppcre2_match_context_16; value :
   PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_16;
-function pcre2_set_recursion_limit_16 (mcontext : ppcre2_match_context_16;
-  value : Cardinal) : Integer; cdecl; external PCRE2Lib_16;
+function pcre2_set_recursion_limit_16 (mcontext : ppcre2_match_context_16; value
+  : Cardinal) : Integer; cdecl; external PCRE2Lib_16;
 function pcre2_set_recursion_memory_management_16 (mcontext :
-  ppcre2_match_context_16; private_malloc : private_malloc_callback;
-  private_free : private_free_callback; memory_data : Pointer) : Integer; cdecl;
-  external PCRE2Lib_16;
+  ppcre2_match_context_16; private_malloc : pcre2_private_malloc_callback;
+  private_free : pcre2_private_free_callback; memory_data : Pointer) : Integer;
+  cdecl; external PCRE2Lib_16;
 
 function pcre2_match_context_copy_32 (mcontext : ppcre2_match_context_32) :
   ppcre2_match_context_32; cdecl; external PCRE2Lib_32;
@@ -877,7 +1054,14 @@ function pcre2_match_context_create_32 (gcontext : ppcre2_general_context_32) :
 procedure pcre2_match_context_free_32 (mcontext : ppcre2_match_context_32);
   cdecl; external PCRE2Lib_32;
 function pcre2_set_callout_32 (mcontext : ppcre2_match_context_32;
-  callout_function : callout_function_callback_32; callout_data : Pointer) :
+  callout_function : pcre2_callout_function_callback_32; callout_data : Pointer)
+  : Integer; cdecl; external PCRE2Lib_32;
+function pcre2_set_substitute_callout_32 (mcontext : ppcre2_match_context_32;
+  substitute_callout_function : pcre2_substitute_callout_function_callback_32;
+  callout_data : Pointer) : Integer; cdecl; external PCRE2Lib_32;
+function pcre2_set_substitute_case_callout_32 (mcontext :
+  ppcre2_match_context_32; substitute_case_callout_function :
+  pcre2_substitute_case_callout_function_callback_32; callout_data : Pointer) :
   Integer; cdecl; external PCRE2Lib_32;
 function pcre2_set_depth_limit_32 (mcontext : ppcre2_match_context_32; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_32;
@@ -887,12 +1071,12 @@ function pcre2_set_match_limit_32 (mcontext : ppcre2_match_context_32; value :
   Cardinal) : Integer; cdecl; external PCRE2Lib_32;
 function pcre2_set_offset_limit_32 (mcontext : ppcre2_match_context_32; value :
   PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_32;
-function pcre2_set_recursion_limit_32 (mcontext : ppcre2_match_context_32;
-  value : Cardinal) : Integer; cdecl; external PCRE2Lib_32;
+function pcre2_set_recursion_limit_32 (mcontext : ppcre2_match_context_32; value
+  : Cardinal) : Integer; cdecl; external PCRE2Lib_32;
 function pcre2_set_recursion_memory_management_32 (mcontext :
-  ppcre2_match_context_32; private_malloc : private_malloc_callback;
-  private_free : private_free_callback; memory_data : Pointer) : Integer; cdecl;
-  external PCRE2Lib_32;
+  ppcre2_match_context_32; private_malloc : pcre2_private_malloc_callback;
+  private_free : pcre2_private_free_callback; memory_data : Pointer) : Integer;
+  cdecl; external PCRE2Lib_32;
 
 function pcre2_convert_context_copy_8 (cvcontext : ppcre2_convert_context_8) :
   ppcre2_convert_context_8; cdecl; external PCRE2Lib_8;
@@ -940,8 +1124,8 @@ function pcre2_code_copy_with_tables_8 (const code : ppcre2_code_8) :
 function pcre2_compile_16 (pattern : PCRE2_SPTR16; length : PCRE2_SIZE; options
   : Cardinal; errorcode : PInteger; erroroffset : PPCRE2_SIZE; ccontext :
   ppcre2_compile_context_16) : ppcre2_code_16; cdecl; external PCRE2Lib_16;
-procedure pcre2_code_free_16 (code : ppcre2_code_16); cdecl;
-  external PCRE2Lib_16;
+procedure pcre2_code_free_16 (code : ppcre2_code_16); cdecl; external
+  PCRE2Lib_16;
 function pcre2_code_copy_16 (const code : ppcre2_code_16) : ppcre2_code_16;
   cdecl; external PCRE2Lib_16;
 function pcre2_code_copy_with_tables_16 (const code : ppcre2_code_16) :
@@ -950,8 +1134,8 @@ function pcre2_code_copy_with_tables_16 (const code : ppcre2_code_16) :
 function pcre2_compile_32 (pattern : PCRE2_SPTR32; length : PCRE2_SIZE; options
   : Cardinal; errorcode : PInteger; erroroffset : PPCRE2_SIZE; ccontext :
   ppcre2_compile_context_32) : ppcre2_code_32; cdecl; external PCRE2Lib_32;
-procedure pcre2_code_free_32 (code : ppcre2_code_32); cdecl;
-  external PCRE2Lib_32;
+procedure pcre2_code_free_32 (code : ppcre2_code_32); cdecl; external
+  PCRE2Lib_32;
 function pcre2_code_copy_32 (const code : ppcre2_code_32) : ppcre2_code_32;
   cdecl; external PCRE2Lib_32;
 function pcre2_code_copy_with_tables_32 (const code : ppcre2_code_32) :
@@ -980,35 +1164,40 @@ function pcre2_callout_enumerate_32 (const code : ppcre2_code_32; callback :
 function pcre2_match_data_create_8 (ovecsize : Cardinal; gcontext :
   ppcre2_general_context_8) : ppcre2_match_data_8; cdecl; external PCRE2Lib_8;
 function pcre2_match_data_create_from_pattern_8 (const code : ppcre2_code_8;
-  gcontext : ppcre2_general_context_8) : ppcre2_match_data_8; cdecl;
+  gcontext : ppcre2_general_context_8) : ppcre2_match_data_8; cdecl; external
+  PCRE2Lib_8;
+procedure pcre2_match_data_free_8 (match_data : ppcre2_match_data_8); cdecl;
   external PCRE2Lib_8;
 function pcre2_dfa_match_8 (const code : ppcre2_code_8; subject : PCRE2_SPTR8;
-  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal;
-  match_data : ppcre2_match_data_8; mcontext : ppcre2_match_context_8;
-  workspace : PInteger; wscount : PCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_8;
+  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal; match_data
+  : ppcre2_match_data_8; mcontext : ppcre2_match_context_8; workspace :
+  PInteger; wscount : PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_match_8 (const code : ppcre2_code_8; subject : PCRE2_SPTR8;
-  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal;
-  match_data : ppcre2_match_data_8; mcontext : ppcre2_match_context_8) :
-  Integer; cdecl; external PCRE2Lib_8;
-function pcre2_get_match_data_size_8 (match_data : ppcre2_match_data_8) :
-  PCRE2_SIZE; cdecl; external PCRE2Lib_8;
-procedure pcre2_match_data_free_8 (match_data : ppcre2_match_data_8); cdecl;
+  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal; match_data
+  : ppcre2_match_data_8; mcontext : ppcre2_match_context_8) : Integer; cdecl;
   external PCRE2Lib_8;
 function pcre2_get_mark_8 (match_data : ppcre2_match_data_8) : PCRE2_SPTR8;
   cdecl; external PCRE2Lib_8;
+function pcre2_get_match_data_size_8 (match_data : ppcre2_match_data_8) :
+  PCRE2_SIZE; cdecl; external PCRE2Lib_8;
+function pcre2_get_match_data_heapframes_size_8 (match_data :
+  ppcre2_match_data_8) : PCRE2_SIZE; cdecl; external PCRE2Lib_8;
 function pcre2_get_ovector_count_8 (match_data : ppcre2_match_data_8) :
   Cardinal; cdecl; external PCRE2Lib_8;
 function pcre2_get_ovector_pointer_8 (match_data : ppcre2_match_data_8) :
   PPCRE2_SIZE; cdecl; external PCRE2Lib_8;
 function pcre2_get_startchar_8 (match_data : ppcre2_match_data_8) : PCRE2_SIZE;
   cdecl; external PCRE2Lib_8;
+function pcre2_next_match_8 (match_data : ppcre2_match_data_8; start_offset :
+  PPCRE2_SIZE; options : PCardinal) : Integer; cdecl; external PCRE2Lib_8;
 
 function pcre2_match_data_create_16 (ovecsize : Cardinal; gcontext :
-  ppcre2_general_context_16) : ppcre2_match_data_16; cdecl;
-  external PCRE2Lib_16;
+  ppcre2_general_context_16) : ppcre2_match_data_16; cdecl; external
+  PCRE2Lib_16;
 function pcre2_match_data_create_from_pattern_16 (const code : ppcre2_code_16;
-  gcontext : ppcre2_general_context_16) : ppcre2_match_data_16; cdecl;
+  gcontext : ppcre2_general_context_16) : ppcre2_match_data_16; cdecl; external
+  PCRE2Lib_16;
+procedure pcre2_match_data_free_16 (match_data : ppcre2_match_data_16); cdecl;
   external PCRE2Lib_16;
 function pcre2_dfa_match_16 (const code : ppcre2_code_16; subject :
   PCRE2_SPTR16; length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options :
@@ -1016,27 +1205,31 @@ function pcre2_dfa_match_16 (const code : ppcre2_code_16; subject :
   ppcre2_match_context_16; workspace : PInteger; wscount : PCRE2_SIZE) :
   Integer; cdecl; external PCRE2Lib_16;
 function pcre2_match_16 (const code : ppcre2_code_16; subject : PCRE2_SPTR16;
-  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal;
-  match_data : ppcre2_match_data_16; mcontext : ppcre2_match_context_16) :
-  Integer; cdecl; external PCRE2Lib_16;
-function pcre2_get_match_data_size_16 (match_data : ppcre2_match_data_16) :
-  PCRE2_SIZE; cdecl; external PCRE2Lib_16;
-procedure pcre2_match_data_free_16 (match_data : ppcre2_match_data_16); cdecl;
+  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal; match_data
+  : ppcre2_match_data_16; mcontext : ppcre2_match_context_16) : Integer; cdecl;
   external PCRE2Lib_16;
 function pcre2_get_mark_16 (match_data : ppcre2_match_data_16) : PCRE2_SPTR16;
   cdecl; external PCRE2Lib_16;
+function pcre2_get_match_data_size_16 (match_data : ppcre2_match_data_16) :
+  PCRE2_SIZE; cdecl; external PCRE2Lib_16;
+function pcre2_get_match_data_heapframes_size_16 (match_data :
+  ppcre2_match_data_16) : PCRE2_SIZE; cdecl; external PCRE2Lib_16;
 function pcre2_get_ovector_count_16 (match_data : ppcre2_match_data_16) :
   Cardinal; cdecl; external PCRE2Lib_16;
 function pcre2_get_ovector_pointer_16 (match_data : ppcre2_match_data_16) :
   PPCRE2_SIZE; cdecl; external PCRE2Lib_16;
 function pcre2_get_startchar_16 (match_data : ppcre2_match_data_16) :
   PCRE2_SIZE; cdecl; external PCRE2Lib_16;
+function pcre2_next_match_16 (match_data : ppcre2_match_data_16; start_offset :
+  PPCRE2_SIZE; options : PCardinal) : Integer; cdecl; external PCRE2Lib_16;
 
 function pcre2_match_data_create_32 (ovecsize : Cardinal; gcontext :
-  ppcre2_general_context_32) : ppcre2_match_data_32; cdecl;
-  external PCRE2Lib_32;
+  ppcre2_general_context_32) : ppcre2_match_data_32; cdecl; external
+  PCRE2Lib_32;
 function pcre2_match_data_create_from_pattern_32 (const code : ppcre2_code_32;
-  gcontext : ppcre2_general_context_32) : ppcre2_match_data_32; cdecl;
+  gcontext : ppcre2_general_context_32) : ppcre2_match_data_32; cdecl; external
+  PCRE2Lib_32;
+procedure pcre2_match_data_free_32 (match_data : ppcre2_match_data_32); cdecl;
   external PCRE2Lib_32;
 function pcre2_dfa_match_32 (const code : ppcre2_code_32; subject :
   PCRE2_SPTR32; length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options :
@@ -1044,21 +1237,23 @@ function pcre2_dfa_match_32 (const code : ppcre2_code_32; subject :
   ppcre2_match_context_32; workspace : PInteger; wscount : PCRE2_SIZE) :
   Integer; cdecl; external PCRE2Lib_32;
 function pcre2_match_32 (const code : ppcre2_code_32; subject : PCRE2_SPTR32;
-  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal;
-  match_data : ppcre2_match_data_32; mcontext : ppcre2_match_context_32) :
-  Integer; cdecl; external PCRE2Lib_32;
-function pcre2_get_match_data_size_32 (match_data : ppcre2_match_data_32) :
-  PCRE2_SIZE; cdecl; external PCRE2Lib_32;
-procedure pcre2_match_data_free_32 (match_data : ppcre2_match_data_32); cdecl;
+  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal; match_data
+  : ppcre2_match_data_32; mcontext : ppcre2_match_context_32) : Integer; cdecl;
   external PCRE2Lib_32;
 function pcre2_get_mark_32 (match_data : ppcre2_match_data_32) : PCRE2_SPTR32;
   cdecl; external PCRE2Lib_32;
+function pcre2_get_match_data_size_32 (match_data : ppcre2_match_data_32) :
+  PCRE2_SIZE; cdecl; external PCRE2Lib_32;
+function pcre2_get_match_data_heapframes_size_32 (match_data :
+  ppcre2_match_data_32) : PCRE2_SIZE; cdecl; external PCRE2Lib_32;
 function pcre2_get_ovector_count_32 (match_data : ppcre2_match_data_32) :
   Cardinal; cdecl; external PCRE2Lib_32;
 function pcre2_get_ovector_pointer_32 (match_data : ppcre2_match_data_32) :
   PPCRE2_SIZE; cdecl; external PCRE2Lib_32;
 function pcre2_get_startchar_32 (match_data : ppcre2_match_data_32) :
   PCRE2_SIZE; cdecl; external PCRE2Lib_32;
+function pcre2_next_match_32 (match_data : ppcre2_match_data_32; start_offset :
+  PPCRE2_SIZE; options : PCardinal) : Integer; cdecl; external PCRE2Lib_32;
 
 { Convenience functions for handling matched substrings. }
 function pcre2_substring_copy_byname_8 (match_data : ppcre2_match_data_8; name :
@@ -1067,39 +1262,38 @@ function pcre2_substring_copy_byname_8 (match_data : ppcre2_match_data_8; name :
 function pcre2_substring_copy_bynumber_8 (match_data : ppcre2_match_data_8;
   number : Cardinal; buffer : PPCRE2_UCHAR8; bufflen : PPCRE2_SIZE) : Integer;
   cdecl; external PCRE2Lib_8;
-procedure pcre2_substring_free_8 (buffer : PPCRE2_UCHAR8); cdecl;
-  external PCRE2Lib_8;
+procedure pcre2_substring_free_8 (buffer : PPCRE2_UCHAR8); cdecl; external
+  PCRE2Lib_8;
 function pcre2_substring_get_byname_8 (match_data : ppcre2_match_data_8; name :
   PCRE2_SPTR8; bufferptr : PPPCRE2_UCHAR8; bufflen : PPCRE2_SIZE) : Integer;
   cdecl; external PCRE2Lib_8;
 function pcre2_substring_get_bynumber_8 (match_data : ppcre2_match_data_8;
   number : Cardinal; bufferptr : PPPCRE2_UCHAR8; bufflen : PPCRE2_SIZE) :
   Integer; cdecl; external PCRE2Lib_8;
-function pcre2_substring_length_byname_8 (match_data : ppcre2_match_data_8;
-  name : PCRE2_SPTR8; length : PPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_8;
+function pcre2_substring_length_byname_8 (match_data : ppcre2_match_data_8; name
+  : PCRE2_SPTR8; length : PPCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_substring_length_bynumber_8 (match_data : ppcre2_match_data_8;
-  number : Cardinal; length : PPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_8;
+  number : Cardinal; length : PPCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_8;
 function pcre2_substring_nametable_scan_8 (const code : ppcre2_code_8; name :
   PCRE2_SPTR8; first : PPCRE2_SPTR8; last : PPCRE2_SPTR8) : Integer; cdecl;
   external PCRE2Lib_8;
 function pcre2_substring_number_from_name_8 (const code : ppcre2_code_8; name :
   PCRE2_SPTR8) : Integer; cdecl; external PCRE2Lib_8;
-procedure pcre2_substring_list_free_8 (list : PPCRE2_SPTR8); cdecl;
-  external PCRE2Lib_8;
+procedure pcre2_substring_list_free_8 (list : PPPCRE2_UCHAR8); cdecl; external
+  PCRE2Lib_8;
 function pcre2_substring_list_get_8 (match_data : ppcre2_match_data_8; listptr :
-  PPPPCRE2_UCHAR8; lengthsptr : PPPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_8;
+  PPPPCRE2_UCHAR8; lengthsptr : PPPCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_8;
 
-function pcre2_substring_copy_byname_16 (match_data : ppcre2_match_data_16;
-  name : PCRE2_SPTR16; buffer : PPCRE2_UCHAR16; bufflen : PPCRE2_SIZE) :
-  Integer; cdecl; external PCRE2Lib_16;
+function pcre2_substring_copy_byname_16 (match_data : ppcre2_match_data_16; name
+  : PCRE2_SPTR16; buffer : PPCRE2_UCHAR16; bufflen : PPCRE2_SIZE) : Integer;
+  cdecl; external PCRE2Lib_16;
 function pcre2_substring_copy_bynumber_16 (match_data : ppcre2_match_data_16;
   number : Cardinal; buffer : PPCRE2_UCHAR16; bufflen : PPCRE2_SIZE) : Integer;
   cdecl; external PCRE2Lib_16;
-procedure pcre2_substring_free_16 (buffer : PPCRE2_UCHAR16); cdecl;
-  external PCRE2Lib_16;
+procedure pcre2_substring_free_16 (buffer : PPCRE2_UCHAR16); cdecl; external
+  PCRE2Lib_16;
 function pcre2_substring_get_byname_16 (match_data : ppcre2_match_data_16; name
   : PCRE2_SPTR16; bufferptr : PPPCRE2_UCHAR16; bufflen : PPCRE2_SIZE) : Integer;
   cdecl; external PCRE2Lib_16;
@@ -1107,30 +1301,30 @@ function pcre2_substring_get_bynumber_16 (match_data : ppcre2_match_data_16;
   number : Cardinal; bufferptr : PPPCRE2_UCHAR16; bufflen : PPCRE2_SIZE) :
   Integer; cdecl; external PCRE2Lib_16;
 function pcre2_substring_length_byname_16 (match_data : ppcre2_match_data_16;
-  name : PCRE2_SPTR16; length : PPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_16;
+  name : PCRE2_SPTR16; length : PPCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_16;
 function pcre2_substring_length_bynumber_16 (match_data : ppcre2_match_data_16;
-  number : Cardinal; length : PPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_16;
+  number : Cardinal; length : PPCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_16;
 function pcre2_substring_nametable_scan_16 (const code : ppcre2_code_16; name :
   PCRE2_SPTR16; first : PPCRE2_SPTR16; last : PPCRE2_SPTR16) : Integer; cdecl;
   external PCRE2Lib_16;
-function pcre2_substring_number_from_name_16 (const code : ppcre2_code_16;
-  name : PCRE2_SPTR16) : Integer; cdecl; external PCRE2Lib_16;
-procedure pcre2_substring_list_free_16 (list : PPCRE2_SPTR16); cdecl;
-  external PCRE2Lib_16;
+function pcre2_substring_number_from_name_16 (const code : ppcre2_code_16; name
+  : PCRE2_SPTR16) : Integer; cdecl; external PCRE2Lib_16;
+procedure pcre2_substring_list_free_16 (list : PPPCRE2_UCHAR16); cdecl; external
+  PCRE2Lib_16;
 function pcre2_substring_list_get_16 (match_data : ppcre2_match_data_16; listptr
-  : PPPPCRE2_UCHAR16; lengthsptr : PPPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_16;
+  : PPPPCRE2_UCHAR16; lengthsptr : PPPCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_16;
 
-function pcre2_substring_copy_byname_32 (match_data : ppcre2_match_data_32;
-  name : PCRE2_SPTR32; buffer : PPCRE2_UCHAR32; bufflen : PPCRE2_SIZE) :
-  Integer; cdecl; external PCRE2Lib_32;
+function pcre2_substring_copy_byname_32 (match_data : ppcre2_match_data_32; name
+  : PCRE2_SPTR32; buffer : PPCRE2_UCHAR32; bufflen : PPCRE2_SIZE) : Integer;
+  cdecl; external PCRE2Lib_32;
 function pcre2_substring_copy_bynumber_32 (match_data : ppcre2_match_data_32;
   number : Cardinal; buffer : PPCRE2_UCHAR32; bufflen : PPCRE2_SIZE) : Integer;
   cdecl; external PCRE2Lib_32;
-procedure pcre2_substring_free_32 (buffer : PPCRE2_UCHAR32); cdecl;
-  external PCRE2Lib_32;
+procedure pcre2_substring_free_32 (buffer : PPCRE2_UCHAR32); cdecl; external
+  PCRE2Lib_32;
 function pcre2_substring_get_byname_32 (match_data : ppcre2_match_data_32; name
   : PCRE2_SPTR32; bufferptr : PPPCRE2_UCHAR32; bufflen : PPCRE2_SIZE) : Integer;
   cdecl; external PCRE2Lib_32;
@@ -1138,62 +1332,61 @@ function pcre2_substring_get_bynumber_32 (match_data : ppcre2_match_data_32;
   number : Cardinal; bufferptr : PPPCRE2_UCHAR32; bufflen : PPCRE2_SIZE) :
   Integer; cdecl; external PCRE2Lib_32;
 function pcre2_substring_length_byname_32 (match_data : ppcre2_match_data_32;
-  name : PCRE2_SPTR32; length : PPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_32;
+  name : PCRE2_SPTR32; length : PPCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_32;
 function pcre2_substring_length_bynumber_32 (match_data : ppcre2_match_data_32;
-  number : Cardinal; length : PPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_32;
+  number : Cardinal; length : PPCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_32;
 function pcre2_substring_nametable_scan_32 (const code : ppcre2_code_32; name :
   PCRE2_SPTR32; first : PPCRE2_SPTR32; last : PPCRE2_SPTR32) : Integer; cdecl;
   external PCRE2Lib_32;
-function pcre2_substring_number_from_name_32 (const code : ppcre2_code_32;
-  name : PCRE2_SPTR32) : Integer; cdecl; external PCRE2Lib_32;
-procedure pcre2_substring_list_free_32 (list : PPCRE2_SPTR32); cdecl;
-  external PCRE2Lib_32;
+function pcre2_substring_number_from_name_32 (const code : ppcre2_code_32; name
+  : PCRE2_SPTR32) : Integer; cdecl; external PCRE2Lib_32;
+procedure pcre2_substring_list_free_32 (list : PPPCRE2_UCHAR32); cdecl; external
+  PCRE2Lib_32;
 function pcre2_substring_list_get_32 (match_data : ppcre2_match_data_32; listptr
-  : PPPPCRE2_UCHAR32; lengthsptr : PPPCRE2_SIZE) : Integer; cdecl;
-  external PCRE2Lib_32;
+  : PPPPCRE2_UCHAR32; lengthsptr : PPPCRE2_SIZE) : Integer; cdecl; external
+  PCRE2Lib_32;
 
 { Functions for serializing / deserializing compiled patterns. }
-function pcre2_serialize_encode_8 (const codes : pppcre2_code_8;
-  number_of_codes : Longint; serialized_bytes : PPByte; serialized_size :
-  PPCRE2_SIZE; gcontext : ppcre2_general_context_8) : Longint; cdecl;
-  external PCRE2Lib_8;
+function pcre2_serialize_encode_8 (const codes : pppcre2_code_8; number_of_codes
+  : Integer; serialized_bytes : PPByte; serialized_size : PPCRE2_SIZE; gcontext
+  : ppcre2_general_context_8) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_serialize_decode_8 (codes : pppcre2_code_8; number_of_codes :
-  Longint; const bytes : PByte; gcontext : ppcre2_general_context_8) : Longint;
+  Integer; const bytes : PByte; gcontext : ppcre2_general_context_8) : Integer;
   cdecl; external PCRE2Lib_8;
-function pcre2_serialize_get_number_of_codes_8 (const bytes : PByte) : Longint;
+function pcre2_serialize_get_number_of_codes_8 (const bytes : PByte) : Integer;
   cdecl; external PCRE2Lib_8;
 procedure pcre2_serialize_free_8 (bytes : PByte); cdecl; external PCRE2Lib_8;
 
 function pcre2_serialize_encode_16 (const codes : pppcre2_code_16;
-  number_of_codes : Longint; serialized_bytes : PPByte; serialized_size :
-  PPCRE2_SIZE; gcontext : ppcre2_general_context_16) : Longint; cdecl;
-  external PCRE2Lib_16;
+  number_of_codes : Integer; serialized_bytes : PPByte; serialized_size :
+  PPCRE2_SIZE; gcontext : ppcre2_general_context_16) : Integer; cdecl; external
+  PCRE2Lib_16;
 function pcre2_serialize_decode_16 (codes : pppcre2_code_16; number_of_codes :
-  Longint; const bytes : PByte; gcontext : ppcre2_general_context_16) : Longint;
+  Integer; const bytes : PByte; gcontext : ppcre2_general_context_16) : Integer;
   cdecl; external PCRE2Lib_16;
-function pcre2_serialize_get_number_of_codes_16 (const bytes : PByte) : Longint;
+function pcre2_serialize_get_number_of_codes_16 (const bytes : PByte) : Integer;
   cdecl; external PCRE2Lib_16;
 procedure pcre2_serialize_free_16 (bytes : PByte); cdecl; external PCRE2Lib_16;
 
 function pcre2_serialize_encode_32 (const codes : pppcre2_code_32;
-  number_of_codes : Longint; serialized_bytes : PPByte; serialized_size :
-  PPCRE2_SIZE; gcontext : ppcre2_general_context_32) : Longint; cdecl;
-  external PCRE2Lib_32;
+  number_of_codes : Integer; serialized_bytes : PPByte; serialized_size :
+  PPCRE2_SIZE; gcontext : ppcre2_general_context_32) : Integer; cdecl; external
+  PCRE2Lib_32;
 function pcre2_serialize_decode_32 (codes : pppcre2_code_32; number_of_codes :
-  Longint; const bytes : PByte; gcontext : ppcre2_general_context_32) : Longint;
+  Integer; const bytes : PByte; gcontext : ppcre2_general_context_32) : Integer;
   cdecl; external PCRE2Lib_32;
-function pcre2_serialize_get_number_of_codes_32 (const bytes : PByte) : Longint;
+function pcre2_serialize_get_number_of_codes_32 (const bytes : PByte) : Integer;
   cdecl; external PCRE2Lib_32;
 procedure pcre2_serialize_free_32 (bytes : PByte); cdecl; external PCRE2Lib_32;
 
 { Convenience function for match + substitute. }
 function pcre2_substitute_8 (const code : ppcre2_code_8; subject : PCRE2_SPTR8;
-  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal;
-  match_data : ppcre2_match_data_8; mcontext : ppcre2_match_context_8;
-  replacement : PCRE2_SPTR8; rlength : PCRE2_SIZE; outputbuffer : PPCRE2_UCHAR8;
-  outlengthptr : PPCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_8;
+  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal; match_data
+  : ppcre2_match_data_8; mcontext : ppcre2_match_context_8; replacement :
+  PCRE2_SPTR8; rlength : PCRE2_SIZE; outputbuffer : PPCRE2_UCHAR8; outlengthptr
+  : PPCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_8;
 
 function pcre2_substitute_16 (const code : ppcre2_code_16; subject :
   PCRE2_SPTR16; length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options :
@@ -1211,20 +1404,20 @@ function pcre2_substitute_32 (const code : ppcre2_code_32; subject :
 
 { Functions for converting pattern source strings. }
 function pcre2_pattern_convert_8 (pattern : PCRE2_SPTR8; length : PCRE2_SIZE;
-  options : Cardinal; buffer : PPPCRE2_UCHAR8; blength : PPCRE2_SIZE;
-  cvcontext : ppcre2_convert_context_8) : Integer; cdecl; external PCRE2Lib_8;
+  options : Cardinal; buffer : PPPCRE2_UCHAR8; blength : PPCRE2_SIZE; cvcontext
+  : ppcre2_convert_context_8) : Integer; cdecl; external PCRE2Lib_8;
 procedure pcre2_converted_pattern_free_8 (converted_pattern : PPCRE2_UCHAR8);
   cdecl; external PCRE2Lib_8;
 
 function pcre2_pattern_convert_16 (pattern : PCRE2_SPTR16; length : PCRE2_SIZE;
-  options : Cardinal; buffer : PPPCRE2_UCHAR16; blength : PPCRE2_SIZE;
-  cvcontext : ppcre2_convert_context_16) : Integer; cdecl; external PCRE2Lib_16;
+  options : Cardinal; buffer : PPPCRE2_UCHAR16; blength : PPCRE2_SIZE; cvcontext
+  : ppcre2_convert_context_16) : Integer; cdecl; external PCRE2Lib_16;
 procedure pcre2_converted_pattern_free_16 (converted_pattern : PPCRE2_UCHAR16);
   cdecl; external PCRE2Lib_16;
 
 function pcre2_pattern_convert_32 (pattern : PCRE2_SPTR32; length : PCRE2_SIZE;
-  options : Cardinal; buffer : PPPCRE2_UCHAR32; blength : PPCRE2_SIZE;
-  cvcontext : ppcre2_convert_context_32) : Integer; cdecl; external PCRE2Lib_32;
+  options : Cardinal; buffer : PPPCRE2_UCHAR32; blength : PPCRE2_SIZE; cvcontext
+  : ppcre2_convert_context_32) : Integer; cdecl; external PCRE2Lib_32;
 procedure pcre2_converted_pattern_free_32 (converted_pattern : PPCRE2_UCHAR32);
   cdecl; external PCRE2Lib_32;
 
@@ -1232,14 +1425,14 @@ procedure pcre2_converted_pattern_free_32 (converted_pattern : PPCRE2_UCHAR32);
 function pcre2_jit_compile_8 (code : ppcre2_code_8; options : Cardinal) :
   Integer; cdecl; external PCRE2Lib_8;
 function pcre2_jit_match_8 (const code : ppcre2_code_8; subject : PCRE2_SPTR8;
-  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal;
-  match_data : ppcre2_match_data_8; mcontext : ppcre2_match_context_8) :
-  Integer; cdecl; external PCRE2Lib_8;
+  length : PCRE2_SIZE; startoffset : PCRE2_SIZE; options : Cardinal; match_data
+  : ppcre2_match_data_8; mcontext : ppcre2_match_context_8) : Integer; cdecl;
+  external PCRE2Lib_8;
 procedure pcre2_jit_free_unused_memory_8 (gcontext : ppcre2_general_context_8);
   cdecl; external PCRE2Lib_8;
 function pcre2_jit_stack_create_8 (startsize : PCRE2_SIZE; maxsize : PCRE2_SIZE;
-  gcontext : ppcre2_general_context_8) : ppcre2_jit_stack_8; cdecl;
-  external PCRE2Lib_8;
+  gcontext : ppcre2_general_context_8) : ppcre2_jit_stack_8; cdecl; external
+  PCRE2Lib_8;
 procedure pcre2_jit_stack_assign_8 (mcontext : ppcre2_match_context_8;
   callback_function : pcre2_jit_callback_8; callback_data : Pointer); cdecl;
   external PCRE2Lib_8;
@@ -1285,24 +1478,23 @@ function pcre2_get_error_message_8 (errorcode : Integer; buffer : PPCRE2_UCHAR8;
   bufflen : PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_8;
 function pcre2_maketables_8 (gcontext : ppcre2_general_context_8) : PByte;
   cdecl; external PCRE2Lib_8;
-procedure pcre2_maketables_free_8 (gcontext : ppcre2_general_context_8;
-  const tables : PByte); cdecl; external PCRE2Lib_8;
+procedure pcre2_maketables_free_8 (gcontext : ppcre2_general_context_8; const
+  tables : PByte); cdecl; external PCRE2Lib_8;
 
 function pcre2_get_error_message_16 (errorcode : Integer; buffer :
   PPCRE2_UCHAR16; bufflen : PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_16;
 function pcre2_maketables_16 (gcontext : ppcre2_general_context_16) : PByte;
   cdecl; external PCRE2Lib_16;
-procedure pcre2_maketables_free_16 (gcontext : ppcre2_general_context_16;
-  const tables : PByte); cdecl; external PCRE2Lib_16;
+procedure pcre2_maketables_free_16 (gcontext : ppcre2_general_context_16; const
+  tables : PByte); cdecl; external PCRE2Lib_16;
 
 function pcre2_get_error_message_32 (errorcode : Integer; buffer :
   PPCRE2_UCHAR32; bufflen : PCRE2_SIZE) : Integer; cdecl; external PCRE2Lib_32;
 function pcre2_maketables_32 (gcontext : ppcre2_general_context_32) : PByte;
   cdecl; external PCRE2Lib_32;
-procedure pcre2_maketables_free_32 (gcontext : ppcre2_general_context_32;
-  const tables : PByte); cdecl; external PCRE2Lib_32;
+procedure pcre2_maketables_free_32 (gcontext : ppcre2_general_context_32; const
+  tables : PByte); cdecl; external PCRE2Lib_32;
 
 implementation
 
 end.
-
